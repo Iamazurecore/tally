@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { markPaid, saveBill } from '../db/actions';
-import { FREQUENCIES, monthlyEquivalent } from '../lib/bills';
-import { fmtFull } from '../lib/dates';
+import { alreadyRecorded, FREQUENCIES, monthlyEquivalent } from '../lib/bills';
+import { fmtDay, fmtFull } from '../lib/dates';
 import { amountInput, parseAmount } from '../lib/money';
 import type { Bill, Frequency, IntervalUnit } from '../lib/types';
 import { Sheet } from '../components/Sheet';
 import { AmountInput, Card, Field, Row, Select, Switch, TextInput } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunOnce } from '../state/app';
 import { CategoryPicker } from './TransactionSheet';
 
 const SUGGESTIONS: [string, string][] = [['Spotify', 'subscriptions'], ['Apple Music', 'subscriptions'], ['Netflix', 'subscriptions'], ['iCloud', 'subscriptions'], ['Phone', 'utilities'], ['Rent', 'housing'], ['Internet', 'utilities'], ['Gym', 'health']];
@@ -17,8 +17,9 @@ export const REMINDERS = [
 ];
 
 export function BillSheet({ id, onClose }: { id?: string; onClose: () => void }) {
-  const { data, today, m, run, toast } = useApp();
-  const old = data.bills.find((b) => b.id === id);
+  const { data, today, m, toast } = useApp();
+  const run = useRunOnce();
+  const [old] = useState(() => data.bills.find((b) => b.id === id));
   const [name, setName] = useState(old?.name ?? '');
   const [amount, setAmount] = useState(old ? amountInput(old.amount) : '');
   const [category, setCategory] = useState(old?.categoryId ?? 'subscriptions');
@@ -84,12 +85,15 @@ export function BillSheet({ id, onClose }: { id?: string; onClose: () => void })
 }
 
 export function PaySheet({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data, today, m, run, toast } = useApp();
-  const b = data.bills.find((x) => x.id === id);
+  const { data, today, m, toast } = useApp();
+  const run = useRunOnce();
+  // Fixed when the form opens: paying moves the bill to its next date while the form slides away.
+  const [b] = useState(() => data.bills.find((x) => x.id === id));
+  const [found] = useState(() => b && alreadyRecorded(b, data.transactions, data.payments, today));
   const [date, setDate] = useState(today);
-  const [record, setRecord] = useState(true);
+  const [record, setRecord] = useState(!found);
   const pay = async () => {
-    const undo = await run(() => markPaid(id, { paidDate: date || today, record }));
+    const undo = await run(() => markPaid(id, b!.nextDue, { paidDate: date || today, record }));
     if (undo) { onClose(); toast(`${b?.name} marked as paid`, undo); }
   };
   if (!b) return null;
@@ -98,7 +102,7 @@ export function PaySheet({ id, onClose }: { id: string; onClose: () => void }) {
       <Card rows>
         <Row label={b.name} value={m(b.amount)} sub={`Due ${fmtFull(b.nextDue)}`} />
         <Field label="Date paid">{(f) => <TextInput id={f} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
-        <Switch label="Add to expenses" sub="Turn off if you've already recorded it" checked={record} onChange={setRecord} />
+        <Switch label="Add to expenses" sub={found ? `You already recorded ${m(found.amount)} for ${found.title} (${fmtDay(found.date, today)}). Turning this on counts it twice.` : "Turn off if you've already recorded it"} checked={record} onChange={setRecord} />
       </Card>
     </Sheet>
   );

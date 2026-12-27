@@ -33,11 +33,11 @@ describe('stored data', () => {
   });
   it('pays a bill, records it, moves on and reverses all of it', async () => {
     const id = await rent();
-    await a.markPaid(id, { paidDate: '2027-01-30' });
+    await a.markPaid(id, '2027-01-31', { paidDate: '2027-01-30' });
     let s = await loadSnapshot();
     expect(s.bills[0].nextDue).toBe('2027-02-28');
     expect(s.transactions).toMatchObject([{ title: 'Rent', amount: 15000, date: '2027-01-30' }]);
-    await a.markPaid(id);
+    await a.markPaid(id, '2027-02-28');
     s = await loadSnapshot();
     expect(s.bills[0].nextDue).toBe('2027-03-31');
     const latest = s.payments.find((p) => p.dueDate === '2027-02-28')!;
@@ -50,7 +50,7 @@ describe('stored data', () => {
   });
   it('keeps the month-end anchor when only the name changes', async () => {
     const id = await rent();
-    await a.markPaid(id);
+    await a.markPaid(id, '2027-01-31');
     const b = (await db.bills.get(id))!;
     await a.saveBill({ ...b, name: 'Flat rent' });
     expect((await db.bills.get(id))!.anchorDay).toBe(31);

@@ -1,13 +1,13 @@
 import { AlertCircle, Check } from 'lucide-react';
 import { lazy, memo, Suspense } from 'react';
 import { sum, type BudgetLine, type BudgetView } from '../lib/budget';
-import { billStatus, frequencyLabel } from '../lib/bills';
+import { alreadyRecorded, billStatus, frequencyLabel } from '../lib/bills';
 import { fmtDay, fmtShort, relativeDue } from '../lib/dates';
 import { percent } from '../lib/money';
 import type { MonthPoint } from '../lib/reports';
 import type { Bill, Minor, Transaction } from '../lib/types';
 import { markPaid } from '../db/actions';
-import { useApp } from '../state/app';
+import { useApp, useRunTap } from '../state/app';
 import { CatIcon, hue, ICONS } from './icons';
 import { cx, Progress } from './ui';
 import { Link } from 'react-router-dom';
@@ -114,10 +114,12 @@ export function BudgetRow({ line, onClick }: { line: BudgetLine; onClick: () => 
 }
 
 export function BillRow({ bill }: { bill: Bill }) {
-  const { cat, m, today, run, toast } = useApp();
+  const { data, cat, m, today, open, toast } = useApp();
+  const run = useRunTap('pay');
   const status = billStatus(bill, today);
   const pay = async () => {
-    const undo = await run(() => markPaid(bill.id));
+    if (alreadyRecorded(bill, data.transactions, data.payments, today)) return open({ kind: 'pay', id: bill.id });
+    const undo = await run(() => markPaid(bill.id, bill.nextDue));
     if (undo) toast(`${bill.name} paid and added to expenses`, undo);
   };
   return (

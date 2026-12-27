@@ -17,6 +17,8 @@ export type Undo = () => Promise<unknown>;
 export async function saveTransaction(d: Draft<Transaction>): Promise<string> {
   return db.transaction('rw', db.transactions, db.payments, db.contributions, async () => {
     const old = d.id ? await db.transactions.get(d.id) : undefined;
+    // Never bring back something that was deleted while its form was open.
+    if (d.id && !old) throw new Error('This entry was already deleted.');
     const t: Transaction = { ...d, id: d.id ?? newId(), createdAt: old?.createdAt ?? Date.now() };
     await db.transactions.put(t);
     // Keep the bill payment or goal entry this came from in step.
@@ -87,6 +89,7 @@ export const deleteBudget = (id: string) => db.budgets.delete(id);
 
 export async function saveBill(d: Omit<Draft<Bill>, 'anchorDay'>): Promise<string> {
   const old = d.id ? await db.bills.get(d.id) : undefined;
+  if (d.id && !old) throw new Error('This bill was already deleted.');
   const id = d.id ?? newId();
   // Only a new due date changes the anchor. Renaming a bill in February keeps it on the 31st.
   const anchorDay = old && old.nextDue === d.nextDue ? old.anchorDay : parts(d.nextDue)[2];
@@ -101,11 +104,13 @@ export async function deleteBill(id: string) {
   });
 }
 
-export async function markPaid(billId: string, opts: { paidDate?: ISODate; record?: boolean } = {}): Promise<Undo> {
+/** `due` is the date the person saw. If the bill has moved on since, it is already paid and nothing happens. */
+export async function markPaid(billId: string, due: ISODate, opts: { paidDate?: ISODate; record?: boolean } = {}): Promise<Undo | undefined> {
   const paidDate = opts.paidDate ?? todayISO();
   return db.transaction('rw', db.bills, db.payments, db.transactions, async () => {
     const b = await db.bills.get(billId);
     if (!b) throw new Error('This bill no longer exists.');
+    if (b.nextDue !== due) return undefined;
     const txId = opts.record === false ? null : newId();
     const now = Date.now();
     if (txId) {
@@ -142,6 +147,7 @@ export async function skipBill(id: string): Promise<Undo> {
 
 export async function saveGoal(d: Draft<Goal>): Promise<string> {
   const old = d.id ? await db.goals.get(d.id) : undefined;
+  if (d.id && !old) throw new Error('This goal was already deleted.');
   const id = d.id ?? newId();
   await db.goals.put({ ...d, id, createdAt: old?.createdAt ?? Date.now() });
   return id;

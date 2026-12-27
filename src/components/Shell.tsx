@@ -68,11 +68,6 @@ export function Shell({ children }: { children: ReactNode }) {
     navigate('/', { state: { sheet: { kind: 'transaction', type: add } } });
   }, [add, navigate]);
 
-  // A double tap must not go back two screens.
-  const closing = useRef<SheetState | null>(null);
-  useEffect(() => { closing.current = null; }, [sheet]);
-  const closeOnce = () => { if (!sheet || closing.current === sheet) return; closing.current = sheet; close(); };
-
   const due = billsNeedingAttention(data.bills, today);
   const tab = TABS.findIndex((t) => (t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to)));
   const plus = () => open({ kind: 'transaction' });
@@ -127,7 +122,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </AnimatePresence>
       </div>
       {!IS_PREVIEW && <UpdatePrompt />}
-      <AnimatePresence>{sheet && <CurrentSheet key={JSON.stringify(sheet)} s={sheet} onClose={closeOnce} />}</AnimatePresence>
+      <AnimatePresence>{sheet && <CurrentSheet key={JSON.stringify(sheet)} s={sheet} onClose={close} />}</AnimatePresence>
     </>
   );
 }

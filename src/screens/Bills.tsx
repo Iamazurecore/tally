@@ -10,11 +10,12 @@ import { BillRow } from '../components/blocks';
 import { CatIcon } from '../components/icons';
 import { Confirm } from '../components/Sheet';
 import { Button, Card, Empty, IconButton, Page, Row, Section, TextButton } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunTap } from '../state/app';
 import { REMINDERS } from '../sheets/BillSheets';
 
 export function Bills() {
-  const { data, today, m, open, run, toast } = useApp();
+  const { data, today, m, open, toast } = useApp();
+  const run = useRunTap('unpay');
   const { bills, payments, settings } = data;
   const { start, end } = periodRange(periodOf(today, settings.startDay), settings.startDay);
   const left = sum(bills, (b) => occurrences(b, b.nextDue < start ? b.nextDue : start, end).length * b.amount);
@@ -58,13 +59,16 @@ export function Bills() {
 
 export function BillDetail() {
   const { id } = useParams();
-  const { data, today, m, cat, open, run, toast } = useApp();
+  const { data, today, m, cat, open, toast } = useApp();
+  const run = useRunTap('unpay');
+  const runSkip = useRunTap('skip');
+  const runDelete = useRunTap('delete');
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const b = data.bills.find((x) => x.id === id);
   if (!b) return <Navigate to="/bills" replace />;
   const history = data.payments.filter((p) => p.billId === b.id).sort((x, y) => y.dueDate.localeCompare(x.dueDate));
-  const skip = async () => { const undo = await run(() => skipBill(b.id)); if (undo) toast('Moved to the next due date', undo); };
+  const skip = async () => { const undo = await runSkip(() => skipBill(b.id)); if (undo) toast('Moved to the next due date', undo); };
   return (
     <Page title={b.name} back="/bills" action={<IconButton icon={Pencil} label="Edit bill" onClick={() => open({ kind: 'bill', id: b.id })} />}>
       <div className="flex flex-col items-center pt-2 pb-6 text-center">
@@ -95,7 +99,7 @@ export function BillDetail() {
         <Button variant="danger" icon={Trash2} onClick={() => setConfirming(true)}>Delete</Button>
       </div>
       <AnimatePresence>{confirming && <Confirm title={`Delete ${b.name}?`} text="The bill and its payment history are removed. Expenses already recorded stay." action="Delete" onClose={() => setConfirming(false)}
-        onConfirm={() => { setConfirming(false); navigate('/bills', { replace: true }); void run(() => deleteBill(b.id)); }} />}</AnimatePresence>
+        onConfirm={() => { setConfirming(false); navigate('/bills', { replace: true }); void runDelete(() => deleteBill(b.id)); }} />}</AnimatePresence>
     </Page>
   );
 }

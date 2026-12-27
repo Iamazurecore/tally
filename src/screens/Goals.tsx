@@ -11,7 +11,7 @@ import type { Goal } from '../lib/types';
 import { hue } from '../components/icons';
 import { Confirm } from '../components/Sheet';
 import { Button, Card, Empty, IconButton, Note, Page, Progress, Row, Section, TextButton } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunTap } from '../state/app';
 
 function useGoal(g: Goal) {
   const { data, today, m } = useApp();
@@ -54,7 +54,9 @@ export function Goals() {
 }
 
 function Detail({ goal: g }: { goal: Goal }) {
-  const { data, today, m, open, run, toast } = useApp();
+  const { data, today, m, open, toast } = useApp();
+  const run = useRunTap('goal-entry');
+  const runDelete = useRunTap('delete');
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
   const { saved, ratio, status } = useGoal(g);
@@ -89,7 +91,7 @@ function Detail({ goal: g }: { goal: Goal }) {
       )}
       <Button variant="danger" icon={Trash2} className="mt-7 w-full" onClick={() => setConfirming(true)}>Delete goal</Button>
       <AnimatePresence>{confirming && <Confirm title={`Delete ${g.name}?`} text="The goal and its history are removed. Savings already in your expenses stay." action="Delete" onClose={() => setConfirming(false)}
-        onConfirm={() => { setConfirming(false); navigate('/goals', { replace: true }); void run(() => deleteGoal(g.id)); }} />}</AnimatePresence>
+        onConfirm={() => { setConfirming(false); navigate('/goals', { replace: true }); void runDelete(() => deleteGoal(g.id)); }} />}</AnimatePresence>
     </Page>
   );
 }

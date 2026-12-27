@@ -7,7 +7,7 @@ import type { Category, PayMethod, TxType } from '../lib/types';
 import { CatIcon } from '../components/icons';
 import { Sheet } from '../components/Sheet';
 import { AmountInput, Button, Card, cx, Field, Segmented, Select, TextInput } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunOnce } from '../state/app';
 import { CategorySheet } from './CategorySheet';
 import { AnimatePresence } from 'framer-motion';
 
@@ -36,8 +36,9 @@ export function CategoryPicker({ type, value, onChange, exclude }: { type: TxTyp
 }
 
 export function TransactionSheet({ id, type: startType = 'expense', categoryId, onClose }: { id?: string; type?: TxType; categoryId?: string; onClose: () => void }) {
-  const { data, today, cat, run, toast } = useApp();
-  const old = data.transactions.find((t) => t.id === id);
+  const { data, today, cat, m, toast } = useApp();
+  const run = useRunOnce();
+  const [old] = useState(() => data.transactions.find((t) => t.id === id));
   const lastUsed = (t: TxType) => data.transactions.find((x) => x.type === t && !cat(x.categoryId).savings)?.categoryId ?? (t === 'income' ? 'inc-salary' : 'food');
   const startDay = data.settings.startDay;
 
@@ -58,6 +59,8 @@ export function TransactionSheet({ id, type: startType = 'expense', categoryId, 
   const dateError = !date ? 'Choose a date.' : null;
   const natural = date ? periodOf(date, startDay) : periodOf(today, startDay);
 
+  const twin = !old && !income && value ? data.transactions.find((t) => t.type === 'expense' && t.amount === value && t.date === date && t.title.trim().toLowerCase() === title.trim().toLowerCase()) : undefined;
+
   const save = async () => {
     setTried(true);
     if (amountError || titleError || dateError) return;
@@ -70,10 +73,11 @@ export function TransactionSheet({ id, type: startType = 'expense', categoryId, 
     toast(old ? 'Changes saved' : income ? 'Income added' : 'Expense added');
   };
   const remove = async () => {
+    const bill = data.payments.some((p) => p.txId === old!.id);
     const undo = await run(() => deleteTransaction(old!.id));
     if (!undo) return;
     onClose();
-    toast(`${old!.title} deleted`, undo);
+    toast(bill ? `${old!.title} deleted. The bill stays marked as paid.` : `${old!.title} deleted`, undo);
   };
 
   return (
@@ -94,6 +98,7 @@ export function TransactionSheet({ id, type: startType = 'expense', categoryId, 
         )}
         <Field label="Notes">{(fid) => <TextInput id={fid} value={notes} maxLength={500} placeholder="Optional" onChange={(e) => setNotes(e.target.value)} />}</Field>
       </Card>
+      {twin && <p role="status" className="mt-2 px-4 text-xs text-warn">You already have {twin.title} for {m(twin.amount)} on this date. Saving adds it again.</p>}
       {!income && (
         <div className="mt-4"><Segmented label="Payment method" value={method} onChange={setMethod} options={[{ value: 'card', label: 'Card' }, { value: 'cash', label: 'Cash' }, { value: 'other', label: 'Other' }]} /></div>
       )}

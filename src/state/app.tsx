@@ -54,13 +54,23 @@ const MISSING: Category = { id: '', type: 'expense', name: 'Other', icon: 'circl
 type Loaded = { data: Snapshot } | { error: unknown };
 
 export function AppProvider({ children, loading, failed }: { children: ReactNode; loading: ReactNode; failed: (e: unknown) => ReactNode }) {
-  const loaded = useLiveQuery<Loaded>(() => loadSnapshot().then((data) => ({ data }), (error: unknown) => ({ error })));
+  // Live updates normally arrive by themselves. iOS can cut them off while the app is in the background,
+  // so the data is also read again after every write and whenever the app comes back.
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', back);
+    addEventListener('pageshow', back);
+    return () => { document.removeEventListener('visibilitychange', back); removeEventListener('pageshow', back); };
+  }, [refresh]);
+  const loaded = useLiveQuery<Loaded>(() => loadSnapshot().then((data) => ({ data }), (error: unknown) => ({ error })), [version]);
   if (!loaded) return loading;
   if ('error' in loaded) return failed(loaded.error);
-  return <Ready data={loaded.data}>{children}</Ready>;
+  return <Ready data={loaded.data} refresh={refresh}>{children}</Ready>;
 }
 
-function Ready({ data, children }: { data: Snapshot; children: ReactNode }) {
+function Ready({ data, refresh, children }: { data: Snapshot; refresh: () => void; children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [today, setToday] = useState(() => todayISO());
@@ -93,10 +103,18 @@ function Ready({ data, children }: { data: Snapshot; children: ReactNode }) {
 
   const sheet = (location.state as { sheet?: SheetState } | null)?.sheet ?? null;
   // Navigation functions change on every location change, so they are read through a ref to keep `open` stable.
-  const go = useRef({ navigate, path: '' });
-  go.current = { navigate, path: location.pathname + location.search };
+  const go = useRef({ navigate, path: '', key: '', open: false, closing: false });
+  go.current = {
+    navigate, path: location.pathname + location.search, key: location.key, open: !!sheet,
+    closing: go.current.closing && go.current.key === location.key,
+  };
   const open = useCallback((s: SheetState) => void go.current.navigate(go.current.path, { state: { sheet: s } }), []);
-  const close = useCallback(() => void go.current.navigate(-1), []);
+  // Going back is only right while a sheet is open and not already closing. A second tap would leave the page.
+  const close = useCallback(() => {
+    if (!go.current.open || go.current.closing) return;
+    go.current.closing = true;
+    go.current.navigate(-1);
+  }, []);
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback((text: string, undo?: Toast['undo']) => {
@@ -107,14 +125,16 @@ function Ready({ data, children }: { data: Snapshot; children: ReactNode }) {
 
   const run = useCallback(async <T,>(work: () => Promise<T>) => {
     try {
-      return await work();
+      const result = await work();
+      refresh();
+      return result;
     } catch (e) {
       console.warn(e);
       const full = e instanceof Error && /quota/i.test(`${e.name} ${e.message}`);
       toast(full ? "Couldn't save. This device is out of storage." : `Couldn't save. ${e instanceof Error ? e.message : 'Try again.'}`);
       return undefined;
     }
-  }, [toast]);
+  }, [toast, refresh]);
 
   const categories = useMemo(() => new Map(data.categories.map((c) => [c.id, c])), [data.categories]);
 
@@ -128,4 +148,41 @@ function Ready({ data, children }: { data: Snapshot; children: ReactNode }) {
   const overlay = useMemo<Overlay>(() => ({ sheet, close, toasts }), [sheetKey, close, toasts]);
 
   return <Ctx.Provider value={value}><OverlayCtx.Provider value={overlay}>{children}</OverlayCtx.Provider></Ctx.Provider>;
+}
+
+type Run = App['run'];
+
+/**
+ * `run` for a form that closes once it succeeds. Extra taps while it is saving, or while it slides
+ * away, do nothing. After a failure it can be tried again.
+ */
+export function useRunOnce(): Run {
+  const { run } = useApp();
+  const locked = useRef(false);
+  return useCallback(async (work) => {
+    if (locked.current) return undefined;
+    locked.current = true;
+    const result = await run(work);
+    if (result === undefined) locked.current = false;
+    return result;
+  }, [run]);
+}
+
+const quietUntil = new Map<string, number>();
+/**
+ * `run` for buttons inside lists. The list moves after each change, so a double tap could land on
+ * the same bill again or on the one that took its place. Shared by every button with the same `action`,
+ * so paying twice is stopped but paying and then undoing it straight away is not.
+ */
+export function useRunTap(action: string): Run {
+  const { run } = useApp();
+  return useCallback(async (work) => {
+    if (performance.now() < (quietUntil.get(action) ?? 0)) return undefined;
+    quietUntil.set(action, Infinity);
+    try {
+      return await run(work);
+    } finally {
+      quietUntil.set(action, performance.now() + 500);
+    }
+  }, [run, action]);
 }

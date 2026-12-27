@@ -5,15 +5,16 @@ import { amountInput, parseAmount } from '../lib/money';
 import { saveCustomBudget, setAllocation, setCustomAllocation } from '../db/actions';
 import { Sheet } from '../components/Sheet';
 import { AmountInput, Button, Card, Field, Row, TextInput } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunOnce } from '../state/app';
 import { CategoryPicker } from './TransactionSheet';
 
 export function AllocationSheet({ period: p, budgetId, categoryId, onClose }: { period?: string; budgetId?: string; categoryId?: string; onClose: () => void }) {
   const app = useApp();
-  const { data, m, cat, run, toast } = app;
+  const { data, m, cat, toast } = app;
+  const run = useRunOnce();
   const period = p ?? app.period;
   const budget = budgetId ? data.budgets.find((b) => b.id === budgetId) : monthBudget(data, period);
-  const old = budget?.allocations.find((a) => a.categoryId === categoryId);
+  const [old] = useState(() => budget?.allocations.find((a) => a.categoryId === categoryId));
   const taken = new Set(budget?.allocations.map((a) => a.categoryId));
   const free = data.categories.filter((c) => c.type === 'expense' && !taken.has(c.id));
   const [category, setCategory] = useState(categoryId ?? free[0]?.id ?? '');
@@ -26,17 +27,17 @@ export function AllocationSheet({ period: p, budgetId, categoryId, onClose }: { 
   const left = view.unallocated + (old?.amount ?? 0) - (value ?? 0);
   const last = budgetId ? null : summarise(data, shiftPeriod(period, -1)).byCategory.find((c) => c.categoryId === category)?.spent ?? 0;
 
-  const write = (v: number | null) => run(async () => {
+  const put = async (v: number | null) => {
     if (budgetId) await setCustomAllocation(budgetId, category, v);
     else await setAllocation(period, category, v, data.settings.defaultCarryover);
     return true;
-  });
-  const save = async () => { setTried(true); if (!error && (await write(value))) onClose(); };
+  };
+  const save = async () => { setTried(true); if (!error && (await run(() => put(value)))) onClose(); };
   const remove = async () => {
     const amountBefore = old!.amount;
-    if (!(await write(null))) return;
+    if (!(await run(() => put(null)))) return;
     onClose();
-    toast(`${cat(category).name} removed from the plan`, () => write(amountBefore));
+    toast(`${cat(category).name} removed from the plan`, () => put(amountBefore));
   };
 
   return (
@@ -52,8 +53,9 @@ export function AllocationSheet({ period: p, budgetId, categoryId, onClose }: { 
 }
 
 export function CustomBudgetSheet({ id, onClose }: { id?: string; onClose: () => void }) {
-  const { data, today, run } = useApp();
-  const old = data.budgets.find((b) => b.id === id);
+  const { data, today } = useApp();
+  const run = useRunOnce();
+  const [old] = useState(() => data.budgets.find((b) => b.id === id));
   const [name, setName] = useState(old?.name ?? '');
   const [start, setStart] = useState(old?.start ?? today);
   const [end, setEnd] = useState(old?.end ?? addDays(today, 13));

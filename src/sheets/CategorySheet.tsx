@@ -5,12 +5,13 @@ import type { TxType } from '../lib/types';
 import { CatIcon, hue, ICONS } from '../components/icons';
 import { Confirm, Sheet } from '../components/Sheet';
 import { Button, Card, cx, Field, TextInput } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunOnce } from '../state/app';
 import { AnimatePresence } from 'framer-motion';
 
 export function CategorySheet({ id, type: startType = 'expense', onClose, onSaved }: { id?: string; type?: TxType; onClose: () => void; onSaved?: (id: string) => void }) {
-  const { data, run, toast } = useApp();
-  const old = data.categories.find((c) => c.id === id);
+  const { data, toast } = useApp();
+  const run = useRunOnce();
+  const [old] = useState(() => data.categories.find((c) => c.id === id));
   const type = old?.type ?? startType;
   const [name, setName] = useState(old?.name ?? '');
   const [icon, setIcon] = useState(old?.icon ?? 'tag');

@@ -19,7 +19,8 @@ export class TallyDB extends Dexie {
   sent!: EntityTable<{ key: string; at: number }, 'key'>;
 
   constructor(name = 'tally:data') {
-    super(name);
+    // No in-memory query cache: a missed update would otherwise keep showing an old balance.
+    super(name, { cache: 'disabled' });
     this.version(1).stores({
       categories: 'id, type',
       transactions: 'id, date, categoryId',

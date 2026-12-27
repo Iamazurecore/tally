@@ -1,5 +1,5 @@
 import { addDays, addMonths, diffDays } from './dates';
-import type { Bill, Frequency, ISODate, IntervalUnit, Minor } from './types';
+import type { Bill, BillPayment, Frequency, ISODate, IntervalUnit, Minor, Transaction } from './types';
 
 export const FREQUENCIES: { id: Frequency; label: string; every: number; unit: IntervalUnit }[] = [
   { id: 'weekly', label: 'Weekly', every: 1, unit: 'week' },
@@ -49,3 +49,16 @@ export function billStatus(b: Pick<Bill, 'nextDue'>, today: ISODate): BillStatus
   const n = diffDays(today, b.nextDue);
   return n < 0 ? 'overdue' : n === 0 ? 'today' : n <= 7 ? 'soon' : 'later';
 }
+
+const same = (a: string, b: string) => {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  return x === y || (x.length > 2 && y.includes(x)) || (y.length > 2 && x.includes(y));
+};
+
+/** An expense the person already typed in for this bill, so paying it doesn't count the money twice. */
+export const alreadyRecorded = (b: Bill, txs: Transaction[], payments: BillPayment[], today: ISODate) => {
+  const linked = new Set(payments.map((p) => p.txId));
+  return txs.find((t) => t.type === 'expense' && t.amount === b.amount && same(t.title, b.name) && !linked.has(t.id)
+    && (Math.abs(diffDays(t.date, today)) <= 7 || Math.abs(diffDays(t.date, b.nextDue)) <= 7));
+};

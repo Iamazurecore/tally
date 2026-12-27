@@ -6,11 +6,12 @@ import { goalSaved } from '../lib/reports';
 import { hue } from '../components/icons';
 import { Sheet } from '../components/Sheet';
 import { AmountInput, Card, cx, Field, Switch, TextInput } from '../components/ui';
-import { useApp } from '../state/app';
+import { useApp, useRunOnce } from '../state/app';
 
 export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void }) {
-  const { data, run, toast } = useApp();
-  const old = data.goals.find((g) => g.id === id);
+  const { data, toast } = useApp();
+  const run = useRunOnce();
+  const [old] = useState(() => data.goals.find((g) => g.id === id));
   const [name, setName] = useState(old?.name ?? '');
   const [target, setTarget] = useState(old ? amountInput(old.target) : '');
   const [starting, setStarting] = useState(old?.starting ? amountInput(old.starting) : '');
@@ -48,7 +49,8 @@ export function GoalSheet({ id, onClose }: { id?: string; onClose: () => void })
 }
 
 export function ContributionSheet({ goalId, out, onClose }: { goalId: string; out?: boolean; onClose: () => void }) {
-  const { data, today, m, run, toast } = useApp();
+  const { data, today, m, toast } = useApp();
+  const run = useRunOnce();
   const goal = data.goals.find((g) => g.id === goalId);
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today);
