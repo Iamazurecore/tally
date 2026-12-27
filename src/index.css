@@ -25,7 +25,7 @@
   --over: #f0a892;
   --good: #b9d6b3;
   --scrim: rgb(0 0 0 / 0.6);
-  --bar: rgb(32 32 33 / 0.92);
+  --bar: #202021;
   --income: #c9c56a;
   --expense: #a9b3ea;
   --c-sage: #c5d9c1;
@@ -58,7 +58,7 @@
   --over: #ab4526;
   --good: #3d6b38;
   --scrim: rgb(0 0 0 / 0.35);
-  --bar: rgb(255 255 255 / 0.94);
+  --bar: #ffffff;
   --income: #8f8a1e;
   --expense: #5b69c4;
   --c-sage: #4f7a4a;
@@ -140,6 +140,13 @@
 .hero :focus-visible { outline-color: var(--hero-ink); }
 .rows > * + * { border-top: 1px solid var(--line); }
 .scroll-x { overflow-x: auto; scrollbar-width: none; }
+
+@keyframes sheet-slide { from { translate: 0 100%; } }
+@keyframes sheet-fade { from { opacity: 0; } }
+.sheet-scrim { background: var(--scrim); animation: sheet-fade 220ms ease-out; }
+.sheet-slide { will-change: translate; animation: sheet-slide 340ms cubic-bezier(0.32, 0.72, 0, 1); }
+.sheet-fade { animation: sheet-fade 160ms ease-out; }
+@media (min-width: 768px) { .sheet-slide { animation: sheet-fade 160ms ease-out; } }
 
 /* iOS always draws white status bar text over the page, so light mode needs a dark strip behind it. */
 .status-strip { display: none; }

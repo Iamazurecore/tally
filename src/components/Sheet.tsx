@@ -1,40 +1,35 @@
-import { motion, useDragControls, useReducedMotion } from 'framer-motion';
+import { usePresence } from 'framer-motion';
 import { X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, IconButton } from './ui';
 
-function useKeyboardInset() {
-  const [inset, setInset] = useState(0);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const update = () => setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
-    vv.addEventListener('resize', update);
-    vv.addEventListener('scroll', update);
-    return () => { vv.removeEventListener('resize', update); vv.removeEventListener('scroll', update); };
-  }, []);
-  return inset > 80 ? inset : 0;
-}
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const KEYBOARD_MIN = 80;
 
 /**
  * Bottom sheet on phones, centred panel on larger screens. Built on <dialog>, so focus stays
  * inside it and the page behind can't be reached.
+ *
+ * Opening is a CSS animation and closing uses the Web Animations API. Both move only `translate`
+ * and `opacity`, which the graphics chip handles, so they stay smooth while React is busy.
  */
 export function Sheet({ title, onClose, onSubmit, submitLabel, footer, children, small }: {
   title: string; onClose: () => void; onSubmit?: () => void; submitLabel?: string; footer?: ReactNode; children: ReactNode; small?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const drag = useDragControls();
-  const reduced = useReducedMotion();
-  const keyboard = useKeyboardInset();
-  const wide = matchMedia('(min-width: 768px)').matches;
-  const hidden = wide || small ? { y: 16, opacity: 0 } : { y: '100%', opacity: 1 };
+  const stage = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
+  const [present, remove] = usePresence();
+  const slides = () => !small && !matchMedia('(min-width: 768px)').matches;
 
   useLayoutEffect(() => {
     const d = ref.current!;
     d.showModal();
-    (d.querySelector<HTMLElement>('[data-autofocus]') ?? d.querySelector<HTMLElement>('[data-panel]'))?.focus({ preventScroll: true });
+    // On touch screens, focusing a field here would raise the keyboard halfway through the slide.
+    const field = matchMedia('(pointer: fine)').matches ? d.querySelector<HTMLElement>('[data-autofocus]') : null;
+    (field ?? panel.current)?.focus({ preventScroll: true });
     document.documentElement.style.overflow = 'hidden';
     return () => {
       d.close();
@@ -42,23 +37,75 @@ export function Sheet({ title, onClose, onSubmit, submitLabel, footer, children,
     };
   }, []);
 
-  const submit = (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); onSubmit?.(); };
+  useEffect(() => {
+    if (present) return;
+    const quick = reducedMotion();
+    const timing: KeyframeAnimationOptions = { duration: quick ? 1 : 220, easing: 'cubic-bezier(0.4, 0, 0.8, 0.4)', fill: 'forwards' };
+    scrim.current?.animate({ opacity: 0 }, timing);
+    const exit = panel.current?.animate(slides() ? { translate: '0 100%' } : { opacity: 0 }, timing);
+    // A timer backs up the event, which never fires if the app is sent to the background.
+    const timer = setTimeout(remove, 300);
+    if (exit) exit.onfinish = remove;
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the sheet starts closing
+  }, [present]);
+
+  // iOS never resizes the page for its keyboard. It covers the bottom and may pan the view upwards,
+  // so the sheet has to be placed inside the part that is actually visible.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => {
+      const el = stage.current;
+      if (!el || !ref.current) return;
+      const open = vv.scale < 1.05 && ref.current.clientHeight - vv.height > KEYBOARD_MIN;
+      const was = el.hasAttribute('data-keyboard');
+      el.style.top = open ? `${vv.offsetTop}px` : '';
+      el.style.height = open ? `${vv.height}px` : '';
+      el.toggleAttribute('data-keyboard', open);
+      const field = document.activeElement;
+      if (open && !was && field?.closest('dialog')) field.scrollIntoView({ block: 'nearest' });
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); };
+  }, []);
+
+  const drag = useRef<{ y: number; at: number; dy: number } | null>(null);
+  const dragStart = (e: PointerEvent<HTMLDivElement>) => {
+    if (!slides() || (e.target as HTMLElement).closest('button')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { y: e.clientY, at: e.timeStamp, dy: 0 };
+  };
+  const dragMove = (e: PointerEvent) => {
+    if (!drag.current || !panel.current) return;
+    drag.current.dy = Math.max(0, e.clientY - drag.current.y);
+    panel.current.style.translate = `0 ${drag.current.dy}px`;
+  };
+  const dragEnd = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || !panel.current) return;
+    if (e.type !== 'pointercancel' && (d.dy > 110 || (d.dy > 24 && d.dy / (e.timeStamp - d.at) > 0.6))) return onClose();
+    panel.current.style.translate = '';
+    if (d.dy) panel.current.animate({ translate: [`0 ${d.dy}px`, '0 0'] }, { duration: reducedMotion() ? 1 : 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' });
+  };
+
+  const submit = (e: FormEvent) => { e.preventDefault(); e.stopPropagation(); if (present) onSubmit?.(); };
 
   // Portalled because a sheet can open from inside another sheet's form, and HTML forms can't nest.
+  // It must clip, not hide: a hidden overflow can still be scrolled by the browser, and showModal() does
+  // exactly that to reach the first button while the sheet is below the screen, which cancels the slide.
   return createPortal(
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); e.stopPropagation(); onClose(); }}
-      className="fixed inset-0 m-0 h-full w-full overflow-hidden border-0 bg-transparent p-0 backdrop:bg-transparent">
-      <motion.div className="absolute inset-0" style={{ background: 'var(--scrim)' }} onClick={onClose}
-        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
-      <div className={`pointer-events-none absolute inset-0 flex justify-center md:items-center ${small ? 'items-center px-5' : 'items-end'}`} style={{ paddingBottom: keyboard }}>
-        <motion.div data-panel tabIndex={-1} drag={wide || small ? false : 'y'} dragControls={drag} dragListener={false}
-          dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.7 }}
-          onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) onClose(); }}
-          initial={reduced ? { opacity: 0 } : hidden} animate={{ y: 0, opacity: 1 }} exit={reduced ? { opacity: 0 } : hidden}
-          transition={reduced ? { duration: 0.12 } : { type: 'spring', stiffness: 420, damping: 40, mass: 0.9 }}
-          className={`pointer-events-auto flex max-h-[calc(100%-env(safe-area-inset-top)-12px)] w-full flex-col bg-bg outline-none md:max-h-[88%] md:rounded-[28px] ${small ? 'max-w-[380px] rounded-[28px]' : 'max-w-[520px] rounded-t-[28px]'}`}>
+      className="fixed inset-0 m-0 h-full w-full overflow-clip border-0 bg-transparent p-0 backdrop:bg-transparent">
+      <div ref={scrim} className="sheet-scrim absolute inset-0 touch-none" onClick={onClose} />
+      <div ref={stage} className={`group pointer-events-none absolute inset-x-0 top-0 flex h-full justify-center md:items-center ${small ? 'items-center px-5' : 'items-end'}`}>
+        <div ref={panel} data-panel tabIndex={-1}
+          className={`${small ? 'sheet-fade' : 'sheet-slide'} pointer-events-auto flex max-h-[calc(100%-env(safe-area-inset-top)-12px)] w-full flex-col bg-bg outline-none group-data-keyboard:max-h-[calc(100%-8px)] md:max-h-[88%] md:rounded-[28px] ${small ? 'max-w-[380px] rounded-[28px]' : 'max-w-[520px] rounded-t-[28px]'}`}>
           <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-            <div onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button')) drag.start(e); }} className="relative shrink-0 touch-none px-4 pt-2.5 pb-2 md:touch-auto">
+            <div onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd} className="relative shrink-0 touch-none px-4 pt-2.5 pb-2 md:touch-auto">
               {!small && <span aria-hidden className="mx-auto mb-2 block h-[5px] w-9 rounded-full bg-raised md:invisible" />}
               <div className="flex items-center justify-between">
                 <span className="w-11" />
@@ -66,15 +113,15 @@ export function Sheet({ title, onClose, onSubmit, submitLabel, footer, children,
                 <IconButton icon={X} label="Close" onClick={onClose} />
               </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-4">{children}</div>
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-1 pb-4">{children}</div>
             {(submitLabel || footer) && (
-              <div className="flex shrink-0 gap-2.5 px-4 pt-2" style={{ paddingBottom: small || keyboard ? 16 : 'max(16px, env(safe-area-inset-bottom))' }}>
+              <div className={`flex shrink-0 gap-2.5 px-4 pt-2 group-data-keyboard:pb-3 ${small ? 'pb-4' : 'pb-[max(16px,env(safe-area-inset-bottom))]'}`}>
                 {footer}
                 {submitLabel && <Button type="submit" className="flex-1">{submitLabel}</Button>}
               </div>
             )}
           </form>
-        </motion.div>
+        </div>
       </div>
     </dialog>,
     document.body,

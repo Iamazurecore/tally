@@ -8,7 +8,7 @@ import { BillSheet, PaySheet } from '../sheets/BillSheets';
 import { CategorySheet } from '../sheets/CategorySheet';
 import { ContributionSheet, GoalSheet } from '../sheets/GoalSheets';
 import { TransactionSheet } from '../sheets/TransactionSheet';
-import { useApp, type SheetState } from '../state/app';
+import { useApp, useOverlay, type SheetState } from '../state/app';
 import { IS_PREVIEW, useNotifier } from '../state/platform';
 import { Button, cx } from './ui';
 import { UpdatePrompt } from './UpdatePrompt';
@@ -53,7 +53,8 @@ function useScrollMemory() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { sheet, open, close, toasts, dismiss, run, data, today } = useApp();
+  const { open, dismiss, run, data, today } = useApp();
+  const { sheet, close, toasts } = useOverlay();
   const location = useLocation();
   const navigate = useNavigate();
   useScrollMemory();
@@ -101,7 +102,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center gap-2 px-3 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))] wide:hidden">
-        <nav aria-label="Main" className="pointer-events-auto relative flex min-w-0 max-w-[400px] flex-1 rounded-full border border-line p-1 shadow-[0_6px_18px_rgb(0_0_0/0.22)]" style={{ background: 'var(--bar)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
+        <nav aria-label="Main" className="pointer-events-auto relative flex min-w-0 max-w-[400px] flex-1 rounded-full border border-line p-1 shadow-[0_6px_18px_rgb(0_0_0/0.22)]" style={{ background: 'var(--bar)' }}>
           {/* One highlight that only ever slides sideways. A shared-layout animation here would also pick up page scrolling. */}
           <span data-pill aria-hidden className="absolute inset-y-1 left-1 w-[calc((100%-8px)/5)] rounded-full bg-raised transition-[translate,opacity] duration-200 ease-out" style={{ translate: `${Math.max(0, tab) * 100}% 0`, opacity: tab < 0 ? 0 : 1 }} />
           {TABS.map((t) => (

@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, CalendarClock, ChartNoAxesColumn, PieChart, Search, UserRound, Wallet, X } from 'lucide-react';
 import { useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { saveSettings } from '../db/actions';
 import { summarise } from '../lib/budget';
 import { diffDays, periodMonth } from '../lib/dates';
@@ -35,7 +35,6 @@ function InstallPrompt() {
 
 export function Home() {
   const { data, today, period, m, open } = useApp();
-  const navigate = useNavigate();
   const s = useMemo(() => summarise(data, period), [data, period]);
   const series = useMemo(() => monthSeries(data, period), [data, period]);
   const { name } = data.settings;
@@ -58,7 +57,7 @@ export function Home() {
           <span className="block text-ink-2">{greeting()}{name && ','}</span>
           {name && <span className="block truncate font-semibold">{name}</span>}
         </h1>
-        <IconButton icon={Search} label="Search transactions" onClick={() => navigate('/activity?find=1')} />
+        <Link to="/activity?find=1" aria-label="Search transactions" title="Search transactions" className="press grid size-11 shrink-0 place-items-center rounded-full bg-surface"><Search size={20} strokeWidth={1.9} aria-hidden /></Link>
         <Link to="/settings" aria-label="Profile and settings" title="Profile and settings" className="press grid size-11 shrink-0 place-items-center rounded-full bg-surface font-semibold">
           {name ? name[0].toUpperCase() : <UserRound size={20} strokeWidth={1.9} aria-hidden />}
         </Link>

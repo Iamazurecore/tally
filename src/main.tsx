@@ -47,7 +47,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <Boundary>
       <MotionConfig reducedMotion="user">
-        <Router>
+        <Router {...(!IS_PREVIEW && { useTransitions: false })}>
           <AppProvider loading={<div className="min-h-dvh" aria-busy="true" />}
             failed={() => <Problem title="Can't open your data" text="This browser is blocking storage. Private browsing often causes this. Open Tally in a normal window and try again." />}>
             <Shell>

@@ -100,7 +100,7 @@ with sync_playwright() as p:
     pg.goto(U + '#/settings/data'); pg.set_input_files('input[type=file]', '/tmp/backup.json'); btn('Replace everything').click(); gone(); pg.goto(U + '#/bills'); pg.wait_for_timeout(300); check('JSON restore', 'Spotify' in pg.locator('main').inner_text())
     pg.goto(U + '#/settings/data'); pg.set_input_files('input[type=file]', dict(name='x.json', mimeType='application/json', buffer=b'{"a":1}')); pg.wait_for_timeout(300); check('bad file is refused', pg.get_by_text("This isn't a Tally backup.").is_visible())
 
-    pg.goto(U + '#/settings'); btn('Light').click(); pg.get_by_label('Currency').select_option('USD'); pg.reload(); pg.wait_for_selector('h1')
+    pg.goto(U + '#/settings'); btn('Light').click(); pg.get_by_label('Currency').select_option('USD'); pg.wait_for_timeout(150); pg.reload(); pg.wait_for_selector('h1')
     check('theme and currency persist after reload', pg.evaluate('document.documentElement.dataset.theme') == 'light' and pg.get_by_label('Currency').input_value() == 'USD')
     btn('Dark').click(); pg.get_by_label('Currency').select_option('GBP')
     pg.close(); pg = c.new_page(); pg.set_default_timeout(6000); pg.on('console', lambda m: errs.append(m.text) if m.type in ('error', 'warning') else None); pg.on('pageerror', lambda e: errs.append('PE ' + str(e)))

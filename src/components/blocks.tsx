@@ -1,5 +1,5 @@
 import { AlertCircle, Check } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy, memo, Suspense } from 'react';
 import { sum, type BudgetLine, type BudgetView } from '../lib/budget';
 import { billStatus, frequencyLabel } from '../lib/bills';
 import { fmtDay, fmtShort, relativeDue } from '../lib/dates';
@@ -13,9 +13,9 @@ import { cx, Progress } from './ui';
 import { Link } from 'react-router-dom';
 
 const LazyIncomeExpense = lazy(() => import('./charts'));
-export const IncomeExpense = ({ points }: { points: MonthPoint[] }) => (
+export const IncomeExpense = memo(({ points }: { points: MonthPoint[] }) => (
   <Suspense fallback={<div className="h-52" />}><LazyIncomeExpense points={points} /></Suspense>
-);
+));
 
 export function TxRow({ t, showDate = true }: { t: Transaction; showDate?: boolean }) {
   const { cat, m, open, today } = useApp();

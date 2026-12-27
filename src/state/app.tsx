@@ -26,15 +26,21 @@ interface App {
   setPeriod: (p: PeriodKey) => void;
   m: (v: Minor, opts?: { whole?: boolean; sign?: boolean }) => string;
   cat: (id: string) => Category;
-  sheet: SheetState | null;
   open: (s: SheetState) => void;
-  close: () => void;
-  toasts: Toast[];
   toast: (text: string, undo?: Toast['undo']) => void;
   dismiss: (id: number) => void;
   /** Runs a write. Reports failure instead of losing it silently. Resolves to undefined on failure. */
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
 }
+
+/** Kept apart from App so opening a form or showing a message doesn't redraw the page behind it. */
+interface Overlay { sheet: SheetState | null; close: () => void; toasts: Toast[] }
+const OverlayCtx = createContext<Overlay | null>(null);
+export const useOverlay = () => {
+  const v = useContext(OverlayCtx);
+  if (!v) throw new Error('useOverlay must be used inside AppProvider');
+  return v;
+};
 
 const Ctx = createContext<App | null>(null);
 export const useApp = () => {
@@ -86,9 +92,11 @@ function Ready({ data, children }: { data: Snapshot; children: ReactNode }) {
   }, [theme]);
 
   const sheet = (location.state as { sheet?: SheetState } | null)?.sheet ?? null;
-  const path = location.pathname + location.search;
-  const open = useCallback((s: SheetState) => navigate(path, { state: { sheet: s } }), [navigate, path]);
-  const close = useCallback(() => navigate(-1), [navigate]);
+  // Navigation functions change on every location change, so they are read through a ref to keep `open` stable.
+  const go = useRef({ navigate, path: '' });
+  go.current = { navigate, path: location.pathname + location.search };
+  const open = useCallback((s: SheetState) => void go.current.navigate(go.current.path, { state: { sheet: s } }), []);
+  const close = useCallback(() => void go.current.navigate(-1), []);
 
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback((text: string, undo?: Toast['undo']) => {
@@ -113,8 +121,11 @@ function Ready({ data, children }: { data: Snapshot; children: ReactNode }) {
   const value = useMemo<App>(() => ({
     data, today, period: picked ?? current, setPeriod: (p) => setPicked(p === current ? null : p),
     m: (v, o) => money(v, currency, o), cat: (id) => categories.get(id) ?? MISSING,
-    sheet, open, close, toasts, toast, dismiss, run,
-  }), [data, today, picked, current, currency, categories, sheet, open, close, toasts, toast, dismiss, run]);
+    open, toast, dismiss, run,
+  }), [data, today, picked, current, currency, categories, open, toast, dismiss, run]);
+  const sheetKey = sheet && JSON.stringify(sheet);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- compared by content
+  const overlay = useMemo<Overlay>(() => ({ sheet, close, toasts }), [sheetKey, close, toasts]);
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}><OverlayCtx.Provider value={overlay}>{children}</OverlayCtx.Provider></Ctx.Provider>;
 }
