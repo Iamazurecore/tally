@@ -139,8 +139,6 @@
 }
 .hero :focus-visible { outline-color: var(--hero-ink); }
 .rows > * + * { border-top: 1px solid var(--line); }
-@keyframes page-in { from { opacity: 0; } }
-.page-in { animation: page-in 180ms ease-out; }
 .scroll-x { overflow-x: auto; scrollbar-width: none; }
 
 /* iOS always draws white status bar text over the page, so light mode needs a dark strip behind it. */

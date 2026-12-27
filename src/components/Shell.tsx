@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarClock, ChartNoAxesColumn, HandCoins, House, PieChart, Plus, ReceiptText, Settings as Cog, Target, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { billsNeedingAttention } from '../lib/notify';
 import { AllocationSheet, CustomBudgetSheet } from '../sheets/BudgetSheets';
@@ -39,11 +39,13 @@ function useScrollMemory() {
   const saved = useRef(new Map<string, number>());
   const current = useRef(pathname);
   useEffect(() => {
+    history.scrollRestoration = 'manual';
     const save = () => saved.current.set(current.current, scrollY);
     addEventListener('scroll', save, { passive: true });
     return () => removeEventListener('scroll', save);
   }, []);
-  useEffect(() => {
+  // Before paint, so a new page is never seen at the old page's scroll position.
+  useLayoutEffect(() => {
     if (current.current === pathname) return;
     current.current = pathname;
     scrollTo(0, type === 'POP' ? (saved.current.get(pathname) ?? 0) : 0);
@@ -71,6 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const closeOnce = () => { if (!sheet || closing.current === sheet) return; closing.current = sheet; close(); };
 
   const due = billsNeedingAttention(data.bills, today);
+  const tab = TABS.findIndex((t) => (t.to === '/' ? location.pathname === '/' : location.pathname.startsWith(t.to)));
   const plus = () => open({ kind: 'transaction' });
   const badge = (to: string) => to === '/bills' && due > 0 && <span className="absolute top-1.5 left-1/2 ml-2 size-2 rounded-full bg-over"><span className="sr-only">{due} due</span></span>;
 
@@ -93,16 +96,17 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="wide:pl-60">
         <main className="mx-auto max-w-[620px] px-4 pt-[calc(env(safe-area-inset-top)+16px)] pb-[calc(env(safe-area-inset-bottom)+120px)] wide:max-w-[1060px] wide:px-8 wide:pt-8 wide:pb-16">
           {IS_PREVIEW && <p className="mb-4 rounded-2xl bg-surface px-4 py-3 text-xs text-ink-2">Preview. Try everything, but don't keep real records here: backups, offline use and notifications need the installed app.</p>}
-          <div key={location.pathname} className="page-in">{children}</div>
+          {children}
         </main>
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex justify-center gap-2 px-3 pb-[max(12px,calc(env(safe-area-inset-bottom)-6px))] wide:hidden">
-        <nav aria-label="Main" className="pointer-events-auto flex min-w-0 max-w-[400px] flex-1 rounded-full border border-line p-1 shadow-[0_6px_18px_rgb(0_0_0/0.22)]" style={{ background: 'var(--bar)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
+        <nav aria-label="Main" className="pointer-events-auto relative flex min-w-0 max-w-[400px] flex-1 rounded-full border border-line p-1 shadow-[0_6px_18px_rgb(0_0_0/0.22)]" style={{ background: 'var(--bar)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
+          {/* One highlight that only ever slides sideways. A shared-layout animation here would also pick up page scrolling. */}
+          <span data-pill aria-hidden className="absolute inset-y-1 left-1 w-[calc((100%-8px)/5)] rounded-full bg-raised transition-[translate,opacity] duration-200 ease-out" style={{ translate: `${Math.max(0, tab) * 100}% 0`, opacity: tab < 0 ? 0 : 1 }} />
           {TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.to === '/'} className={({ isActive }) => cx('relative flex h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-micro font-medium', isActive ? 'text-tint' : 'text-ink-2')}>
               {({ isActive }) => <>
-                {isActive && <motion.span layoutId="tab" className="absolute inset-0 rounded-full bg-raised" transition={{ type: 'spring', stiffness: 500, damping: 42 }} />}
                 <t.icon size={20} strokeWidth={isActive ? 2.2 : 1.8} className="relative" aria-hidden /><span className="relative">{t.label}</span>{badge(t.to)}
               </>}
             </NavLink>
