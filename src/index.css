@@ -1,0 +1,156 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Components only use these names, so both themes stay in step.
+ * Pastels (--c-*) identify categories. They are never used for body text.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #0f0f10;
+  --surface: #1a1a1b;
+  --raised: #262627;
+  --well: #111112;
+  --line: rgb(255 255 255 / 0.075);
+  --ink: #f4f4f1;
+  --ink-2: #a9a9a5;
+  --ink-3: #8b8b87;
+  --primary: #e9e7a4;
+  --on-primary: #17170f;
+  --tint: #e9e7a4;
+  --hero: #cddbc9;
+  --hero-warm: #e8e6a6;
+  --hero-ink: #141512;
+  --hero-ink-2: #434a40;
+  --warn: #e8c681;
+  --over: #f0a892;
+  --good: #b9d6b3;
+  --scrim: rgb(0 0 0 / 0.6);
+  --bar: rgb(32 32 33 / 0.92);
+  --income: #c9c56a;
+  --expense: #a9b3ea;
+  --c-sage: #c5d9c1;
+  --c-butter: #e6e39a;
+  --c-peri: #bcc5f0;
+  --c-rose: #eac6dc;
+  --c-clay: #e6bfa6;
+  --c-mist: #a9cfd3;
+  --c-lilac: #d2c0ee;
+  --c-moss: #a9c48f;
+  --c-sand: #d9c9a0;
+  --c-ash: #b4b4b0;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f2f2ef;
+  --surface: #ffffff;
+  --raised: #ebebe7;
+  --well: #efefec;
+  --line: rgb(0 0 0 / 0.085);
+  --ink: #161614;
+  --ink-2: #5a5a56;
+  --ink-3: #6d6d68;
+  --primary: #1b1b1c;
+  --on-primary: #ffffff;
+  --tint: #55520f;
+  --hero: #cddbc9;
+  --hero-warm: #e4e2a0;
+  --warn: #855c08;
+  --over: #ab4526;
+  --good: #3d6b38;
+  --scrim: rgb(0 0 0 / 0.35);
+  --bar: rgb(255 255 255 / 0.94);
+  --income: #8f8a1e;
+  --expense: #5b69c4;
+  --c-sage: #4f7a4a;
+  --c-butter: #807a14;
+  --c-peri: #5463bd;
+  --c-rose: #a54d82;
+  --c-clay: #a85a30;
+  --c-mist: #2f7a82;
+  --c-lilac: #7a55b5;
+  --c-moss: #55762f;
+  --c-sand: #80692a;
+  --c-ash: #6b6b67;
+}
+
+@theme {
+  --breakpoint-wide: 960px;
+}
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-well: var(--well);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-tint: var(--tint);
+  --color-warn: var(--warn);
+  --color-over: var(--over);
+  --color-good: var(--good);
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', sans-serif;
+  --radius-card: 22px;
+  --text-micro: 0.6875rem;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior-y: none;
+    scrollbar-gutter: stable;
+  }
+  body {
+    min-height: 100dvh;
+    overflow-x: clip;
+    font-size: var(--text-sm);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, a, label, select, input, summary { touch-action: manipulation; }
+  button, select, [role='switch'] { cursor: pointer; }
+  button:disabled { cursor: default; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+  input, select, textarea { font: inherit; font-size: 16px; color: inherit; }
+  input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
+  input[type='date'], input[type='time'] { -webkit-appearance: none; appearance: none; min-height: 24px; text-align: right; }
+  input::-webkit-date-and-time-value { text-align: right; }
+  input::-webkit-datetime-edit { flex: none; margin-left: auto; }
+  input::-webkit-search-cancel-button { display: none; }
+  dialog { max-width: none; max-height: none; color: inherit; }
+}
+
+.num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.figure { font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; }
+.press { transition: transform 140ms ease-out, background-color 140ms ease-out, opacity 140ms; }
+.press:active:not(:disabled) { transform: scale(0.975); opacity: 0.86; }
+.hero {
+  color: var(--hero-ink);
+  background: radial-gradient(90% 130% at 100% 0%, var(--hero-warm), transparent 70%) var(--hero);
+}
+.hero :focus-visible { outline-color: var(--hero-ink); }
+.rows > * + * { border-top: 1px solid var(--line); }
+@keyframes page-in { from { opacity: 0; } }
+.page-in { animation: page-in 180ms ease-out; }
+.scroll-x { overflow-x: auto; scrollbar-width: none; }
+
+/* iOS always draws white status bar text over the page, so light mode needs a dark strip behind it. */
+.status-strip { display: none; }
+@media (display-mode: standalone) {
+  .status-strip { display: block; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: #0f0f10; z-index: 30; }
+}
+
+.recharts-surface:focus, .recharts-wrapper :focus:not(:focus-visible) { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
